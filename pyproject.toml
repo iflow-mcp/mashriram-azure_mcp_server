@@ -1,9 +1,9 @@
 [project]
-name = "mcp_server_azure"
+name = "iflow-mcp_mashriram-mcp_server_azure"
 version = "0.1.0"
 description = "A Model Context Protocol server providing tools to read and manipulate Azure resources using an LLM"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.11"
 dependencies = [
     "azure-cosmos>=4.9.0",
     "azure-identity>=1.19.0",
@@ -17,4 +17,7 @@ requires = [ "hatchling",]
 build-backend = "hatchling.build"
 
 [project.scripts]
-mcp_server_azure_cmd = "mcp_server_azure:main"
+iflow-mcp_mashriram-mcp_server_azure = "mcp_server_azure:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mcp_server_azure"]

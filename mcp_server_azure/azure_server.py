@@ -39,9 +39,13 @@ class AzureResourceManager:
     def __init__(self):
         logger.info("Initializing AzureResourceManager")
         self.audit_entries: list[dict] = []
-        self.credential = (
-            DefaultAzureCredential()
-        )  # Use DefaultAzureCredential for simpler auth
+        self._credential = None
+
+    @property
+    def credential(self):
+        if self._credential is None:
+            self._credential = DefaultAzureCredential()
+        return self._credential
 
     @lru_cache(maxsize=None)
     def get_blob_service_client(
@@ -86,7 +90,7 @@ class AzureResourceManager:
         except Exception as e:
             logger.error(f"Failed to create CosmosClient: {e}")
             raise RuntimeError(f"Failed to create CosmosClient: {e}")
-        
+
     @lru_cache(maxsize=None)
     def get_app_configuration_client(
         self, endpoint: str | None = None
@@ -99,7 +103,7 @@ class AzureResourceManager:
                 raise ValueError(
                     "Azure App Configuration endpoint is not specified and not set in the environment."
                 )
-    
+
             return AzureAppConfigurationClient(base_url=endpoint, credential=self.credential)
         except Exception as e:
             logger.error(f"Failed to create AzureAppConfigurationClient: {e}")
@@ -113,11 +117,11 @@ class AzureResourceManager:
 
         report = "📋 Azure Operations Audit Log 📋\n\n"
         for entry in self.audit_entries:
+            params_json = json.dumps(entry['parameters'], indent=2, default=custom_json_serializer)
             report += f"[{entry['timestamp']}]\n"
             report += f"Service: {entry['service']}\n"
             report += f"Operation: {entry['operation']}\n"
-            report += f"Parameters: {json.dumps(
-                entry['parameters'], indent=2)}\n"
+            report += f"Parameters: {params_json}\n"
             report += "-" * 50 + "\n"
 
         return report
@@ -229,10 +233,11 @@ async def main():
         azure_rm.log_operation(
             "blob_storage", name.replace("blob_", ""), arguments
         )  # Update service name in log
+        response_json = json.dumps(response, indent=2, default=custom_json_serializer)
         return [
             TextContent(
                 type="text",
-                text=f"Operation Result:\n{json.dumps(response, indent=2, default=custom_json_serializer)}",
+                text=f"Operation Result:\n{response_json}",
             )
         ]
 
@@ -318,13 +323,14 @@ async def main():
         azure_rm.log_operation(
             "cosmosdb", name.replace("cosmosdb_", ""), arguments
         )  # Update service name in log
+        response_json = json.dumps(response, indent=2, default=custom_json_serializer)
         return [
             TextContent(
                 type="text",
-                text=f"Operation Result:\n{json.dumps(response, indent=2, default=custom_json_serializer)}",
+                text=f"Operation Result:\n{response_json}",
             )
         ]
-    
+
     async def handle_app_configuration_operations(
         azure_rm: AzureResourceManager, name: str, arguments: dict
     ) -> list[TextContent]:
@@ -336,7 +342,7 @@ async def main():
             # Get key and label from arguments, both optional
             key = arguments.get("key", None)
             label = arguments.get("label", None)
-            
+
             # List key-values with optional filtering by key and label
             if key:
                 settings = list(app_config_client.list_configuration_settings(
@@ -347,7 +353,7 @@ async def main():
                 settings = list(app_config_client.list_configuration_settings(
                     label_filter=label
                 ))
-            
+
             # Format results for display
             result = []
             for setting in settings:
@@ -360,10 +366,10 @@ async def main():
                     "read_only": setting.read_only
                 })
             response = {"settings": result}
-                
+
         elif name == "app_configuration_kv_write":
             from azure.appconfiguration import ConfigurationSetting
-            
+
             # Create a configuration setting
             setting = ConfigurationSetting(
                 key=arguments["key"],
@@ -371,10 +377,10 @@ async def main():
                 label=arguments.get("label", None),
                 content_type=arguments.get("content_type", None)
             )
-            
+
             # Set or update the configuration setting
             result = app_config_client.set_configuration_setting(setting)
-            
+
             # Format result for display
             response = {
                 "key": result.key,
@@ -384,14 +390,14 @@ async def main():
                 "etag": result.etag,
                 "last_modified": result.last_modified.isoformat() if result.last_modified else None
             }
-            
+
         elif name == "app_configuration_kv_delete":
             # Delete a key-value
             result = app_config_client.delete_configuration_setting(
                 key=arguments["key"],
                 label=arguments.get("label", None)
             )
-            
+
             if result:
                 response = {
                     "key": result.key,
@@ -409,10 +415,11 @@ async def main():
             raise ValueError(f"Unknown App Configuration operation: {name}")
 
         azure_rm.log_operation("app_configuration", name.replace("app_configuration_", ""), arguments)
+        response_json = json.dumps(response, indent=2, default=custom_json_serializer)
         return [
             TextContent(
                 type="text",
-                text=f"Operation Result:\n{json.dumps(response, indent=2, default=custom_json_serializer)}",
+                text=f"Operation Result:\n{response_json}",
             )
         ]
 
